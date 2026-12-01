@@ -4,6 +4,7 @@
 
 ### Internal
 
+* ⬆ Bump the github-actions group with 2 updates. PR [#158](https://github.com/matblack81/fastapi-router-versioning/pull/158) by [@dependabot[bot]](https://github.com/apps/dependabot).
 * ⬆ Bump opentelemetry-api from 1.45.1 to 1.45.2. PR [#157](https://github.com/matblack81/fastapi-router-versioning/pull/157) by [@dependabot[bot]](https://github.com/apps/dependabot).
 
 ## 1.2.4 (2026-11-02)
