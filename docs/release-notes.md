@@ -2,6 +2,8 @@
 
 ## Latest Changes
 
+## 1.2.5 (2026-12-02)
+
 ### Internal
 
 * ⬆ Bump the python-packages group across 1 directory with 11 updates. PR [#159](https://github.com/matblack81/fastapi-router-versioning/pull/159) by [@dependabot[bot]](https://github.com/apps/dependabot).
