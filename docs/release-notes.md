@@ -4,6 +4,7 @@
 
 ### Internal
 
+* ⬆ Bump the python-packages group across 1 directory with 11 updates. PR [#159](https://github.com/matblack81/fastapi-router-versioning/pull/159) by [@dependabot[bot]](https://github.com/apps/dependabot).
 * ⬆️ Upgrade anyio to unblock the pytest 9.2 bump. PR [#162](https://github.com/matblack81/fastapi-router-versioning/pull/162) by [@matblack81](https://github.com/matblack81).
 * ⬆ Bump fastapi from 0.162.0 to 0.162.5. PR [#161](https://github.com/matblack81/fastapi-router-versioning/pull/161) by [@dependabot[bot]](https://github.com/apps/dependabot).
 * ⬆ Bump annotated-doc from 0.0.5 to 0.0.6. PR [#160](https://github.com/matblack81/fastapi-router-versioning/pull/160) by [@dependabot[bot]](https://github.com/apps/dependabot).
