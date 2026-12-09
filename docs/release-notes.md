@@ -2,6 +2,10 @@
 
 ## Latest Changes
 
+### Internal
+
+* ⬆ Bump pre-commit hooks. PR [#164](https://github.com/matblack81/fastapi-router-versioning/pull/164) by [@matblack81](https://github.com/matblack81).
+
 ## 1.2.5 (2026-12-02)
 
 ### Internal
