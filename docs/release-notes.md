@@ -2,6 +2,10 @@
 
 ## Latest Changes
 
+### Fixes
+
+* 🐛 Fix `form_limits` lost on versioned routes. PR [#167](https://github.com/matblack81/fastapi-router-versioning/pull/167) by [@matblack81](https://github.com/matblack81).
+
 ### Internal
 
 * ⬆️ Upgrade FastAPI to 0.168.0, keeping 0.162.5 on Python 3.10. PR [#166](https://github.com/matblack81/fastapi-router-versioning/pull/166) by [@matblack81](https://github.com/matblack81).
