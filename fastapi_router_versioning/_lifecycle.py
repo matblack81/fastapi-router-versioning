@@ -4,7 +4,7 @@ from typing import Any
 from fastapi import APIRouter
 from fastapi.routing import APIRoute, APIWebSocketRoute
 
-from ._compat import iter_routes_flat, unwrap_route
+from ._compat import form_limits_of, iter_routes_flat, unwrap_route
 from ._scheme import VersionScheme
 from ._versions import _ATTR_API_VERSION, _ATTR_DEPRECATE_IN, _ATTR_REMOVE_IN, VersionT
 
@@ -64,12 +64,22 @@ def resolve_lifecycle(routes: list[Any], scheme: VersionScheme) -> dict[VersionT
 
 def collect_routes_by_version(
     routers: list[APIRouter], scheme: VersionScheme
-) -> dict[VersionT, dict[tuple[str, str], Any]]:
+) -> tuple[dict[VersionT, dict[tuple[str, str], Any]], dict[int, dict[str, int]]]:
+    """The active routes of each version, and the form_limits of the router each route came
+    from, keyed by id() of the route objects in the first mapping and present only when not
+    empty. FastAPI applies a router's form_limits per request instead of storing them on its
+    routes, so they are lost unless the versioned copy of each route carries them.
+    """
     all_routes: list[Any] = []
+    router_form_limits: dict[int, dict[str, int]] = {}
     for router in routers:
-        all_routes.extend(iter_routes_flat(router.routes))
+        limits = form_limits_of(router)
+        for route in iter_routes_flat(router.routes):
+            all_routes.append(route)
+            if limits:
+                router_form_limits[id(route)] = limits
 
-    return resolve_lifecycle(all_routes, scheme)
+    return resolve_lifecycle(all_routes, scheme), router_form_limits
 
 
 def collect_webhooks_by_version(

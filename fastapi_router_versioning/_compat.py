@@ -33,6 +33,12 @@ def iter_routes_flat(routes: list[Any]) -> Iterator[Any]:
             yield original  # pragma: no cover
 
 
+def form_limits_of(route_or_router: Any) -> dict[str, int]:
+    """A copy of the form_limits declared on an APIRoute or APIRouter, empty if none."""
+    # form_limits was introduced in FastAPI 0.165.0; older routes and routers have no such attribute.
+    return dict(getattr(route_or_router, "form_limits", None) or {})
+
+
 def unwrap_route(route: Any) -> Any:
     # RouteContext (FastAPI >= 0.137.2) wraps the original route.
     # Attributes like response_model, status_code, operation_id live on the original.

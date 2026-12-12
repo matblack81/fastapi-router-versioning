@@ -207,7 +207,7 @@ class RouterVersioner:
             )
         self._versionized = True
 
-        routes_by_version = collect_routes_by_version(self._routers, self._scheme)
+        routes_by_version, router_form_limits = collect_routes_by_version(self._routers, self._scheme)
         self._deprecation.validate_lifecycle_dates(self._routers)
         versions = list(routes_by_version.keys())
         webhooks_by_version = collect_webhooks_by_version(self._webhook_routers, self._scheme)
@@ -232,6 +232,7 @@ class RouterVersioner:
                 routes_by_key=routes_by_key,
                 webhooks=active_webhooks,
                 routes_by_version=routes_by_version,
+                router_form_limits=router_form_limits,
             )
             if self._callback:
                 self._callback(version_router, version, version_prefix)
@@ -251,6 +252,7 @@ class RouterVersioner:
                 routes_by_key=latest_routes,
                 webhooks=latest_webhooks,
                 routes_by_version=routes_by_version,
+                router_form_limits=router_form_limits,
             )
             if self._callback:
                 self._callback(latest_router, latest_version, self._latest_prefix)

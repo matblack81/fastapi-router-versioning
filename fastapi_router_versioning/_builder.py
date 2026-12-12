@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute, APIWebSocketRoute
 
-from ._compat import unwrap_route
+from ._compat import form_limits_of, unwrap_route
 from ._deprecation import DeprecationPolicy, attach_headers, deprecation_route_class
 from ._docs import DocsMounter
 from ._scheme import VersionScheme, version_gte
@@ -41,7 +41,10 @@ class VersionRouterBuilder:
         routes_by_key: dict[tuple[str, str], Any],
         webhooks: list[Any],
         routes_by_version: dict[VersionT, dict[tuple[str, str], Any]],
+        router_form_limits: dict[int, dict[str, int]],
     ) -> APIRouter:
+        """router_form_limits maps id() of a route in routes_by_key to the form_limits of the
+        router it came from, as collect_routes_by_version returns them."""
         router = APIRouter(prefix=version_prefix, responses=self._app.router.responses)
 
         if self._sort_routes:
@@ -62,6 +65,7 @@ class VersionRouterBuilder:
                 version=version,
                 active_methods=active_methods or None,
                 header_set=self._deprecation.headers_for(route, version, routes_by_version),
+                router_form_limits=router_form_limits.get(id(route)),
             )
 
         self._docs.mount(router=router, version=version, version_prefix=version_prefix, webhooks=webhooks)
@@ -75,6 +79,7 @@ class VersionRouterBuilder:
         version: VersionT,
         active_methods: set[str] | None = None,
         header_set: dict[str, str] | None = None,
+        router_form_limits: dict[str, int] | None = None,
     ) -> None:
         source_route = unwrap_route(route)
         add_method: Callable[..., Any]
@@ -100,6 +105,15 @@ class VersionRouterBuilder:
                 route_class = deprecation_route_class(route_class)
                 attach_headers(source_route.endpoint, f"{router.prefix}{route.path}", header_set)
             filtered_kwargs["route_class_override"] = route_class
+            # A route inside a nested router reaches here as a RouteContext, which has no
+            # form_limits: read the route's own from the original, then layer them over its
+            # router's, as FastAPI does per request. Pass them only when there are some, so a
+            # route_class whose __init__ has no form_limits works as long as neither the route
+            # nor its router sets any.
+            form_limits = {**(router_form_limits or {}), **form_limits_of(source_route)}
+            filtered_kwargs.pop("form_limits", None)
+            if form_limits:
+                filtered_kwargs["form_limits"] = form_limits
         # A sibling route may have taken over some of this route's original methods at this
         # version: mount only the methods still assigned to it, not its full original set.
         if active_methods is not None and "methods" in valid_params:
