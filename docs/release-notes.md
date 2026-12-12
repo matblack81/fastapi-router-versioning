@@ -2,6 +2,8 @@
 
 ## Latest Changes
 
+## 1.2.6 (2026-12-12)
+
 ### Fixes
 
 * 🐛 Fix `form_limits` of included routers lost on versioned routes. PR [#169](https://github.com/matblack81/fastapi-router-versioning/pull/169) by [@matblack81](https://github.com/matblack81).
