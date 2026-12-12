@@ -8,6 +8,7 @@
 
 ### Internal
 
+* ✅ Check the exact default asset URLs of the versioned docs. PR [#168](https://github.com/matblack81/fastapi-router-versioning/pull/168) by [@matblack81](https://github.com/matblack81).
 * ⬆️ Upgrade FastAPI to 0.168.0, keeping 0.162.5 on Python 3.10. PR [#166](https://github.com/matblack81/fastapi-router-versioning/pull/166) by [@matblack81](https://github.com/matblack81).
 * 🔧 Tolerate the OpenTelemetry deprecation warning from FastAPI 0.162.5 on Python 3.10. PR [#165](https://github.com/matblack81/fastapi-router-versioning/pull/165) by [@matblack81](https://github.com/matblack81).
 * ⬆ Bump pre-commit hooks. PR [#164](https://github.com/matblack81/fastapi-router-versioning/pull/164) by [@matblack81](https://github.com/matblack81).
