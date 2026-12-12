@@ -7,6 +7,10 @@
 * 🐛 Fix `form_limits` of included routers lost on versioned routes. PR [#169](https://github.com/matblack81/fastapi-router-versioning/pull/169) by [@matblack81](https://github.com/matblack81).
 * 🐛 Fix `form_limits` lost on versioned routes. PR [#167](https://github.com/matblack81/fastapi-router-versioning/pull/167) by [@matblack81](https://github.com/matblack81).
 
+### Docs
+
+* 📝 Document how `form_limits` of included routers reach versioned routes. PR [#170](https://github.com/matblack81/fastapi-router-versioning/pull/170) by [@matblack81](https://github.com/matblack81).
+
 ### Internal
 
 * ✅ Check the exact default asset URLs of the versioned docs. PR [#168](https://github.com/matblack81/fastapi-router-versioning/pull/168) by [@matblack81](https://github.com/matblack81).
