@@ -1,9 +1,12 @@
+import inspect
+
 from enum import Enum
 from typing import Any
 
 import pytest
 
 from fastapi import APIRouter, FastAPI
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.testclient import TestClient
 
 from fastapi_router_versioning import RouterVersioner, VersionFormat, VersionT, api_version
@@ -341,7 +344,10 @@ def test_custom_redoc_asset_urls_and_no_google_fonts() -> None:
 
 
 def test_default_asset_urls_use_cdn() -> None:
-    """Without custom asset URLs, versioned docs fall back to FastAPI's default CDN URLs."""
+    """Without custom asset URLs, versioned docs use the defaults of FastAPI's own
+    get_swagger_ui_html and get_redoc_html, read from their signatures."""
+    swagger_defaults = inspect.signature(get_swagger_ui_html).parameters
+    redoc_defaults = inspect.signature(get_redoc_html).parameters
     app = FastAPI()
     router = APIRouter()
 
@@ -355,10 +361,13 @@ def test_default_asset_urls_use_cdn() -> None:
     client = TestClient(app)
 
     swagger_html = client.get("/v1_0/docs").text
-    assert "cdn.jsdelivr.net" in swagger_html
+    assert swagger_defaults["swagger_js_url"].default in swagger_html
+    assert swagger_defaults["swagger_css_url"].default in swagger_html
+    assert swagger_defaults["swagger_favicon_url"].default in swagger_html
 
     redoc_html = client.get("/v1_0/redoc").text
-    assert "cdn.jsdelivr.net" in redoc_html
+    assert redoc_defaults["redoc_js_url"].default in redoc_html
+    assert redoc_defaults["redoc_favicon_url"].default in redoc_html
 
 
 def test_swagger_and_redoc_openapi_url_includes_root_path_at_request_time() -> None:
