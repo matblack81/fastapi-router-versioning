@@ -41,10 +41,11 @@ class VersionRouterBuilder:
         routes_by_key: dict[tuple[str, str], Any],
         webhooks: list[Any],
         routes_by_version: dict[VersionT, dict[tuple[str, str], Any]],
-        router_form_limits: dict[int, dict[str, int]],
+        inherited_form_limits: dict[int, dict[str, int]],
     ) -> APIRouter:
-        """router_form_limits maps id() of a route in routes_by_key to the form_limits of the
-        router it came from, as collect_routes_by_version returns them."""
+        """inherited_form_limits maps id() of a route in routes_by_key to the form_limits it
+        inherits from its router and its include_router() levels, as collect_routes_by_version
+        returns them."""
         router = APIRouter(prefix=version_prefix, responses=self._app.router.responses)
 
         if self._sort_routes:
@@ -65,7 +66,7 @@ class VersionRouterBuilder:
                 version=version,
                 active_methods=active_methods or None,
                 header_set=self._deprecation.headers_for(route, version, routes_by_version),
-                router_form_limits=router_form_limits.get(id(route)),
+                inherited_form_limits=inherited_form_limits.get(id(route)),
             )
 
         self._docs.mount(router=router, version=version, version_prefix=version_prefix, webhooks=webhooks)
@@ -79,7 +80,7 @@ class VersionRouterBuilder:
         version: VersionT,
         active_methods: set[str] | None = None,
         header_set: dict[str, str] | None = None,
-        router_form_limits: dict[str, int] | None = None,
+        inherited_form_limits: dict[str, int] | None = None,
     ) -> None:
         source_route = unwrap_route(route)
         add_method: Callable[..., Any]
@@ -106,11 +107,10 @@ class VersionRouterBuilder:
                 attach_headers(source_route.endpoint, f"{router.prefix}{route.path}", header_set)
             filtered_kwargs["route_class_override"] = route_class
             # A route inside a nested router reaches here as a RouteContext, which has no
-            # form_limits: read the route's own from the original, then layer them over its
-            # router's, as FastAPI does per request. Pass them only when there are some, so a
-            # route_class whose __init__ has no form_limits works as long as neither the route
-            # nor its router sets any.
-            form_limits = {**(router_form_limits or {}), **form_limits_of(source_route)}
+            # form_limits: read the route's own from the original, then layer them over the ones
+            # it inherits, as FastAPI does per request. Pass them only when there are some, so a
+            # route_class whose __init__ has no form_limits works as long as no level sets any.
+            form_limits = {**(inherited_form_limits or {}), **form_limits_of(source_route)}
             filtered_kwargs.pop("form_limits", None)
             if form_limits:
                 filtered_kwargs["form_limits"] = form_limits
