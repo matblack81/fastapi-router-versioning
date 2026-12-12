@@ -103,6 +103,7 @@ jobs:
         run: uv pip install "fastapi==${{ matrix.fastapi-version }}"
 
       # Without this, "latest" is whatever uv.lock pins, and only moves when Dependabot does.
+      # FastAPI requires Python >=3.11 from 0.162.6: on Python 3.10, "latest" is 0.162.5.
       - name: Upgrade to the latest FastAPI
         if: matrix.fastapi-version == 'latest'
         run: uv pip install -U fastapi
