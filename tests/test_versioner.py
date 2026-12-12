@@ -368,6 +368,193 @@ def test_nested_route_form_limits_are_preserved_on_versioned_routes() -> None:
     assert routes["/v1_0/catalog/items"].form_limits == {"max_part_size": 100, "max_fields": 5}
 
 
+def test_included_router_form_limits_are_carried_through_every_level() -> None:
+    """FastAPI applies the form_limits of each include_router() level per request: those passed
+    to include_router(), overridden by the included router's own, from the outermost level
+    inward, with the route's own last. The versioned copy, and its latest_prefix alias, must
+    end up with the same merge."""
+    if "form_limits" not in inspect.signature(APIRouter).parameters:
+        pytest.skip("form_limits requires FastAPI >= 0.165.0")  # pragma: no cover
+
+    inner = APIRouter(form_limits={"max_fields": 3})
+
+    @inner.post("/upload", form_limits={"max_part_size": 40})
+    @api_version((1, 0))
+    def upload() -> None: ...
+
+    middle = APIRouter(form_limits={"max_files": 2})
+    middle.include_router(inner, prefix="/inner", form_limits={"max_fields": 30, "max_files": 20})
+    outer = APIRouter(form_limits={"max_part_size": 1})
+    outer.include_router(middle, prefix="/middle", form_limits={"max_files": 200, "max_part_size": 100})
+
+    version_routers: list[APIRouter] = []
+    app = FastAPI()
+    RouterVersioner(
+        app=app,
+        routers=outer,
+        version_format=VersionFormat.SEMVER,
+        latest_prefix="/latest",
+        callback=lambda version_router, _version, _prefix: version_routers.append(version_router),
+    ).versionize()
+
+    expected = {"max_part_size": 40, "max_files": 20, "max_fields": 3}
+    for version_router in version_routers:
+        routes = [route for route in version_router.routes if isinstance(route, APIRoute)]
+        upload_route = next(route for route in routes if route.path.endswith("/middle/inner/upload"))
+        assert upload_route.form_limits == expected
+    assert [router.prefix for router in version_routers] == ["/v1_0", "/latest"]
+
+
+def test_router_included_twice_keeps_the_form_limits_of_each_inclusion() -> None:
+    """The same router included at two prefixes with different include_router() form_limits
+    serves each prefix with its own limits, and so must each versioned copy."""
+    if "form_limits" not in inspect.signature(APIRouter).parameters:
+        pytest.skip("form_limits requires FastAPI >= 0.165.0")  # pragma: no cover
+
+    shared = APIRouter()
+
+    @shared.post("/upload")
+    @api_version((1, 0))
+    def upload() -> None: ...
+
+    parent_router = APIRouter()
+    parent_router.include_router(shared, prefix="/small-parts", form_limits={"max_part_size": 10})
+    parent_router.include_router(shared, prefix="/few-fields", form_limits={"max_fields": 2})
+
+    version_routers: list[APIRouter] = []
+    app = FastAPI()
+    RouterVersioner(
+        app=app,
+        routers=parent_router,
+        version_format=VersionFormat.SEMVER,
+        callback=lambda version_router, _version, _prefix: version_routers.append(version_router),
+    ).versionize()
+
+    routes = {route.path: route for route in version_routers[0].routes if isinstance(route, APIRoute)}
+    assert routes["/v1_0/small-parts/upload"].form_limits == {"max_part_size": 10}
+    assert routes["/v1_0/few-fields/upload"].form_limits == {"max_fields": 2}
+
+
+def test_unreadable_included_form_limits_warn_and_keep_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    """If the included routers don't expose their form_limits in the form the package reads,
+    versionize() warns, naming the affected routes, and their versioned copies still get their
+    own form_limits and those of the router passed to RouterVersioner."""
+    if "form_limits" not in inspect.signature(APIRouter).parameters:
+        pytest.skip("form_limits requires FastAPI >= 0.165.0")  # pragma: no cover
+
+    import fastapi_router_versioning._compat as compat_module
+
+    monkeypatch.setattr(compat_module, "_collect_included_form_limits", lambda routes, inherited, found: None)
+
+    items_router = APIRouter()
+
+    @items_router.post("/items", form_limits={"max_fields": 5})
+    @api_version((1, 0))
+    def create_item() -> None: ...
+
+    parent_router = APIRouter(form_limits={"max_part_size": 100})
+    parent_router.include_router(items_router, prefix="/catalog", form_limits={"max_files": 1})
+
+    @parent_router.post("/notes")
+    @api_version((1, 0))
+    def create_note() -> None: ...
+
+    version_routers: list[APIRouter] = []
+    app = FastAPI()
+    versioner = RouterVersioner(
+        app=app,
+        routers=parent_router,
+        version_format=VersionFormat.SEMVER,
+        callback=lambda version_router, _version, _prefix: version_routers.append(version_router),
+    )
+    with pytest.warns(RuntimeWarning, match=r"form_limits that included routers apply to /catalog/items:") as record:
+        versioner.versionize()
+
+    assert len(record) == 1
+    assert record[0].filename == __file__
+    assert "/notes" not in str(record[0].message)
+    routes = {route.path: route for route in version_routers[0].routes if isinstance(route, APIRoute)}
+    assert routes["/v1_0/catalog/items"].form_limits == {"max_part_size": 100, "max_fields": 5}
+    assert routes["/v1_0/notes"].form_limits == {"max_part_size": 100}
+
+
+def test_collect_included_form_limits_skips_an_included_router_it_cannot_read() -> None:
+    """An included router whose include_context has no form_limits, or that has no
+    effective_candidates(), is not descended into, so none of its route contexts are mapped
+    and routes_with_inherited_form_limits reports them instead of guessing their limits."""
+    from fastapi_router_versioning._compat import _collect_included_form_limits
+
+    class RouteContextLike:
+        pass
+
+    hidden_leaf = RouteContextLike()
+
+    class NoIncludeContextRouter:
+        original_router = object()
+        include_context = None
+        effective_candidates = staticmethod(lambda: [hidden_leaf])
+
+    class NoCandidatesRouter:
+        original_router = object()
+        include_context = type("IncludeContext", (), {"form_limits": {"max_files": 1}})()
+
+    class ReadableIncludedRouter:
+        original_router = object()
+        include_context = type("IncludeContext", (), {"form_limits": {"max_files": 1}})()
+        effective_candidates = staticmethod(lambda: [readable_leaf])
+
+    readable_leaf = RouteContextLike()
+    found: dict[int, dict[str, int]] = {}
+    _collect_included_form_limits(
+        [NoIncludeContextRouter(), NoCandidatesRouter(), ReadableIncludedRouter()], {"max_fields": 2}, found
+    )
+
+    assert found == {id(readable_leaf): {"max_fields": 2, "max_files": 1}}
+
+
+def test_route_without_route_context_is_reported_as_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An HTTP route context that has no _route_context at all can't be placed under its
+    included routers: it is reported and paired with the router's form_limits, not taken for a
+    route declared directly on the router, whose _route_context is None. A WebSocket route has
+    no form parsing, so it gets no form_limits and is never reported."""
+    from types import SimpleNamespace
+
+    import fastapi_router_versioning._compat as compat_module
+
+    async def ws_endpoint(websocket: WebSocket) -> None: ...
+
+    http_route = APIRoute("/http", endpoint=lambda: None)
+    direct_route = SimpleNamespace(path="/direct", original_route=http_route, _route_context=None)
+    opaque_route = SimpleNamespace(path="/opaque", original_route=http_route)
+    ws_route = SimpleNamespace(path="/ws", original_route=APIWebSocketRoute("/ws", endpoint=ws_endpoint))
+    monkeypatch.setattr(compat_module, "iter_routes_flat", lambda routes: iter([direct_route, opaque_route, ws_route]))
+    router = SimpleNamespace(routes=[], form_limits={"max_files": 1})
+
+    with pytest.warns(RuntimeWarning, match=r"apply to /opaque: ") as record:
+        paired = compat_module.routes_with_inherited_form_limits(router)
+
+    assert len(record) == 1
+    assert paired == [(direct_route, {"max_files": 1}), (opaque_route, {"max_files": 1}), (ws_route, {})]
+
+
+def test_routes_with_inherited_form_limits_without_form_limits_support() -> None:
+    """On FastAPI < 0.165.0 routers have no form_limits: every route is paired with an empty
+    dict and nothing reads the included routers."""
+    from types import SimpleNamespace
+
+    from fastapi_router_versioning._compat import routes_with_inherited_form_limits
+
+    router = APIRouter()
+
+    @router.get("/status")
+    def get_status() -> None: ...
+
+    legacy_router = SimpleNamespace(routes=router.routes)
+    paired = routes_with_inherited_form_limits(legacy_router)
+
+    assert [(route.path, limits) for route, limits in paired] == [("/status", {})]
+
+
 def test_route_class_without_form_limits_parameter_is_versioned() -> None:
     """add_api_route passes form_limits to the route class only when they are set, so a custom
     route class whose __init__ predates form_limits keeps working in FastAPI. The versioned
