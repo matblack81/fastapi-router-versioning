@@ -179,6 +179,11 @@ strict_xfail = true
 filterwarnings = [
     "error",
     "default:The anyio.abc.BlockingPortal alias is deprecated:DeprecationWarning",
+    # FastAPI <0.165.2 imports opentelemetry._logs, which opentelemetry-api >=1.46 deprecated.
+    # FastAPI fixed it in 0.165.2 (https://github.com/fastapi/fastapi/pull/16881), but FastAPI
+    # requires Python >=3.11 from 0.162.6, so on Python 3.10 the latest FastAPI is 0.162.5 and
+    # still triggers it. Remove this once Python 3.10 is no longer supported.
+    "default:The opentelemetry._logs module is deprecated:DeprecationWarning",
 ]
 testpaths = ["tests"]
 asyncio_mode = "auto"
