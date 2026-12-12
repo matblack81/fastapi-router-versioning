@@ -1,3 +1,5 @@
+import inspect
+
 from collections.abc import Callable
 from typing import Any
 
@@ -302,6 +304,113 @@ def test_include_router_deprecated_and_responses_overrides_are_preserved_on_vers
     operation = client.get("/v1_0/openapi.json").json()["paths"]["/v1_0/admin"]["get"]
     assert operation["deprecated"] is True
     assert "418" in operation["responses"]
+
+
+def test_router_form_limits_are_layered_under_route_form_limits_on_versioned_routes() -> None:
+    """FastAPI applies APIRouter(form_limits=...) per request instead of storing it on the
+    router's routes, so a versioned copy that only copies route attributes loses it. Each
+    versioned route must carry its router's limits, with its own limits taking precedence
+    key by key, the way FastAPI resolves them."""
+    if "form_limits" not in inspect.signature(APIRouter).parameters:
+        pytest.skip("form_limits requires FastAPI >= 0.165.0")  # pragma: no cover
+
+    router = APIRouter(form_limits={"max_part_size": 100, "max_files": 3})
+
+    @router.post("/uploads", form_limits={"max_files": 1})
+    @api_version((1, 0))
+    def upload() -> None: ...
+
+    @router.post("/notes")
+    @api_version((1, 0))
+    def note() -> None: ...
+
+    version_routers: list[APIRouter] = []
+    app = FastAPI()
+    RouterVersioner(
+        app=app,
+        routers=router,
+        version_format=VersionFormat.SEMVER,
+        callback=lambda version_router, _version, _prefix: version_routers.append(version_router),
+    ).versionize()
+
+    routes = {route.path: route for route in version_routers[0].routes if isinstance(route, APIRoute)}
+    assert routes["/v1_0/uploads"].form_limits == {"max_part_size": 100, "max_files": 1}
+    assert routes["/v1_0/notes"].form_limits == {"max_part_size": 100, "max_files": 3}
+    assert router.form_limits == {"max_part_size": 100, "max_files": 3}
+
+
+def test_nested_route_form_limits_are_preserved_on_versioned_routes() -> None:
+    """A route inside a nested router reaches the builder as a RouteContext, which has no
+    form_limits attribute. The limits declared on the route itself, and those of the router
+    passed to RouterVersioner, must still reach the versioned copy."""
+    if "form_limits" not in inspect.signature(APIRouter).parameters:
+        pytest.skip("form_limits requires FastAPI >= 0.165.0")  # pragma: no cover
+
+    items_router = APIRouter()
+
+    @items_router.post("/items", form_limits={"max_fields": 5})
+    @api_version((1, 0))
+    def create_item() -> None: ...
+
+    parent_router = APIRouter(form_limits={"max_part_size": 100})
+    parent_router.include_router(items_router, prefix="/catalog")
+
+    version_routers: list[APIRouter] = []
+    app = FastAPI()
+    RouterVersioner(
+        app=app,
+        routers=parent_router,
+        version_format=VersionFormat.SEMVER,
+        callback=lambda version_router, _version, _prefix: version_routers.append(version_router),
+    ).versionize()
+
+    routes = {route.path: route for route in version_routers[0].routes if isinstance(route, APIRoute)}
+    assert routes["/v1_0/catalog/items"].form_limits == {"max_part_size": 100, "max_fields": 5}
+
+
+def test_route_class_without_form_limits_parameter_is_versioned() -> None:
+    """add_api_route passes form_limits to the route class only when they are set, so a custom
+    route class whose __init__ predates form_limits keeps working in FastAPI. The versioned
+    copy must not pass an empty form_limits either, or versionize() raises."""
+
+    class PreFormLimitsRoute(APIRoute):
+        def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
+            if "form_limits" in kwargs:
+                raise TypeError("__init__() got an unexpected keyword argument 'form_limits'")  # pragma: no cover
+            super().__init__(path, endpoint, **kwargs)
+
+    router = APIRouter(route_class=PreFormLimitsRoute)
+
+    @router.get("/status")
+    @api_version((1, 0))
+    def get_status() -> dict[str, str]:
+        return {"status": "ok"}
+
+    app = FastAPI()
+    RouterVersioner(app=app, routers=router, version_format=VersionFormat.SEMVER).versionize()
+
+    assert TestClient(app).get("/v1_0/status").json() == {"status": "ok"}
+
+
+def test_form_limits_of_returns_a_copy_or_an_empty_dict() -> None:
+    """form_limits_of reads form_limits where FastAPI has them (>= 0.165.0) and returns an
+    empty dict for an object without the attribute, as routes and routers are on older
+    versions. The result is a copy, so merging into it never changes the router."""
+    from fastapi_router_versioning._compat import form_limits_of
+
+    class LegacyRouter:
+        pass
+
+    class LimitedRouter:
+        form_limits = {"max_part_size": 100}
+
+    assert form_limits_of(LegacyRouter()) == {}
+
+    limited = LimitedRouter()
+    limits = form_limits_of(limited)
+    assert limits == {"max_part_size": 100}
+    limits["max_files"] = 1
+    assert limited.form_limits == {"max_part_size": 100}
 
 
 def test_versioner_callback() -> None:

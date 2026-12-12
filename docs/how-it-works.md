@@ -36,6 +36,8 @@ Versions are ordered as tuples under SemVer and as strings under CalVer, which i
 
 For each version, a new `APIRouter` is created with that version's prefix, built from `prefix_format` (for example `/v1_0`). Each active route is copied onto it with the options it was declared with, such as `response_model`, `dependencies` and `tags`, and with the custom route class it used, if any. A route that was partly replaced keeps only the methods still assigned to it in that version.
 
+A route's own `form_limits` are layered over those of the router you passed to `RouterVersioner`, key by key, the way FastAPI resolves them per request, and the app's `form_limits` keep applying to every version. `form_limits` set on a nested `APIRouter` or passed to `include_router()` are not carried over to the versioned copy; set them on the route or on the router you pass to `RouterVersioner` instead.
+
 A route is marked `deprecated` in the versions at or after its `deprecate_in`, on top of a `deprecated=True` it already had. WebSocket routes are copied too, but have no OpenAPI entry to flag.
 
 Two versions that resolve to the same prefix raise a `RuntimeError`, and so does a prefix already used by another `RouterVersioner` on the same app.
