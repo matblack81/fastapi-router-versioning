@@ -2,6 +2,10 @@
 
 ## Latest Changes
 
+### Fixes
+
+* 🐛 Fix `form_limits` of included routers lost on FastAPI 0.168.5 and later. PR [#172](https://github.com/matblack81/fastapi-router-versioning/pull/172) by [@matblack81](https://github.com/matblack81).
+
 ## 1.2.6 (2026-12-12)
 
 ### Fixes
