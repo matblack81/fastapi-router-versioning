@@ -512,6 +512,33 @@ def test_collect_included_form_limits_skips_an_included_router_it_cannot_read() 
     assert found == {id(readable_leaf): {"max_fields": 2, "max_files": 1}}
 
 
+def test_collect_included_form_limits_maps_the_context_built_by_a_route_candidate() -> None:
+    """Simulates the included routes of FastAPI >= 0.168.5: effective_candidates() returns
+    candidates that keep their route context on .context once it is built. The context is what
+    RouteContext._route_context holds, so it is mapped instead of the candidate."""
+    from fastapi_router_versioning._compat import _collect_included_form_limits
+
+    class RouteContextLike:
+        pass
+
+    class RouteCandidateLike:
+        def __init__(self) -> None:
+            self.context = RouteContextLike()
+
+    candidate = RouteCandidateLike()
+
+    class IncludedRouter:
+        original_router = object()
+        include_context = type("IncludeContext", (), {"form_limits": {"max_files": 1}})()
+        effective_candidates = staticmethod(lambda: [candidate])
+
+    found: dict[int, dict[str, int]] = {}
+    _collect_included_form_limits([IncludedRouter()], {"max_fields": 2}, found)
+
+    assert found == {id(candidate.context): {"max_fields": 2, "max_files": 1}}
+    assert id(candidate) not in found
+
+
 def test_route_without_route_context_is_reported_as_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
     """An HTTP route context that has no _route_context at all can't be placed under its
     included routers: it is reported and paired with the router's form_limits, not taken for a

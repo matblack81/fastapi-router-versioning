@@ -92,10 +92,14 @@ def _collect_included_form_limits(
     """Maps id() of every route context reached through an included router to the form_limits
     of the inclusions above it, merged outermost first. An included router whose form_limits
     or routes can't be read is skipped, so its route contexts stay out of found.
+
+    Expects the route contexts to be built already, as iterating iter_routes_flat does.
     """
     for route in routes:
         if not hasattr(route, "original_router"):
-            found[id(route)] = inherited
+            # From FastAPI 0.168.5 an included route whose class is exactly APIRoute is a
+            # candidate that builds its route context on first use and keeps it on .context.
+            found[id(getattr(route, "context", None) or route)] = inherited
             continue
         limits = getattr(getattr(route, "include_context", None), "form_limits", None)
         candidates = getattr(route, "effective_candidates", None)
