@@ -2,6 +2,10 @@
 
 ## Latest Changes
 
+### Internal
+
+* ⬆️ Upgrade FastAPI to 0.170.9. PR [#174](https://github.com/matblack81/fastapi-router-versioning/pull/174) by [@matblack81](https://github.com/matblack81).
+
 ## 1.2.7 (2026-12-27)
 
 ### Fixes
